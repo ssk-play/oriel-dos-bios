@@ -161,6 +161,14 @@ mda_mode_reg	equ	3B8h
 nmi_disable	equ	00h	; disable NMI
 nmi_disa_mask	equ	7Fh	; disable NMI AND mask (bit 7 = 0)
 nmi_enable	equ	80h	; enable NMI OR mask (bit 7 = 1)
+%ifdef AT_286
+; an IBM AT's port 70h: bit 7 set masks NMI, clear lets it through
+rtc_nmi_off	equ	0Dh | 80h	; RTC register D, NMI off
+rtc_nmi_on	equ	0Dh		; RTC register D, NMI on
+%else ; AT_286
+rtc_nmi_off	equ	0Dh & nmi_disa_mask
+rtc_nmi_on	equ	0Dh | nmi_enable
+%endif ; AT_286
 
 pic_freq	equ	1193182	; PIC input frequency - 14318180 MHz / 12
 
@@ -286,6 +294,9 @@ mouse_data	equ	28h	; 8 bytes - mouse data buffer
 %endif
 %include	"sound.inc"		; sound test
 %include	"cpu.inc"		; CPU and FPU detection
+%ifdef AT_286
+%include	"at286.inc"		; what an AT does beyond an 8088 board
+%endif ; AT_286
 
 %ifdef SECOND_PIC
 
@@ -316,6 +327,10 @@ int_71:
 ;-------------------------------------------------------------------------
 int_75:
 	push	ax
+%ifdef AT_286
+	xor	al,al
+	out	0F0h,al		; clear the 80287's error (BUSY) latch
+%endif ; AT_286
 	mov	al,20h
 	out	pic2_reg0,al	; signal EOI to the slave PIC
 	out	pic1_reg0,al	; signal EOI to the master PIC
@@ -365,6 +380,25 @@ boot_os:
 
 	mov	si,msg_boot
 	call	print
+%ifdef BIOS_SETUP
+; Boot sequence C:, A: and a hard disk BIOS that boots instead of ipl (XTIDE
+; Universal BIOS takes INT 19h): its hotkey for C: in the keyboard buffer, as
+; if pressed; a key pressed after it still wins
+	call	get_config_a
+	test	al,nvram_boot_c
+	jz	.boot
+	push	ds
+	xor	ax,ax
+	mov	ds,ax
+	mov	ax,cs
+	cmp	word [19h*4+2],ax	; INT 19h still this BIOS's?
+	pop	ds
+	je	.boot
+	mov	ah,05h			; store keystroke
+	mov	cx,2E63h		; 'c'
+	int	16h
+.boot:
+%endif ; BIOS_SETUP
 	int	19h			; boot the OS
 
 ;=========================================================================
@@ -702,6 +736,10 @@ init_v40:
 ;-------------------------------------------------------------------------	
 	setloc	0E05Bh		; POST Entry Point
 cold_start:
+%ifdef AT_286
+	jmp	at_reset_check		; back from protected mode?
+cold_start_post:
+%endif ; AT_286
 	mov	ax,biosdseg
 	mov	ds,ax
 	mov	word [warm_boot],0	; indicate cold boot
@@ -795,7 +833,7 @@ cpu_ok:
 	out	post_reg,al
 
 %ifdef AT_NMI
-	mov	al,0Dh & nmi_disa_mask
+	mov	al,rtc_nmi_off
 	out	nmi_mask_reg,al		; disable NMI
 	jmp	$+2
 	in	al,(nmi_mask_reg+1)	; dummy read to keep RTC happy
@@ -952,6 +990,9 @@ low_ram_ok:
 	mov	ax,0030h
 	mov	ss,ax
 	mov	sp,0100h
+%ifdef AT_286
+	call	at_dma2_init		; the second DMA controller
+%endif ; AT_286
 
 ;-------------------------------------------------------------------------
 ; Initialize interrupt table
@@ -978,6 +1019,13 @@ low_ram_ok:
 	stosw				; store segment part
 	loop	.2
 %endif ; SECOND_PIC
+%ifdef AT_286
+	mov	di,40h*4		; INT 40h - floppy disk services, as an
+	mov	ax,int_13		; IBM AT has it: a hard disk BIOS hands
+	stosw				; floppy calls on to it
+	mov	ax,bioscseg
+	stosw
+%endif ; AT_286
 
 ;-------------------------------------------------------------------------
 ; set DS to BIOS data area
@@ -1089,7 +1137,7 @@ low_ram_ok:
 	sti
 
 %ifdef AT_NMI
-	mov	al,0Dh | nmi_enable
+	mov	al,rtc_nmi_on
 	out	nmi_mask_reg,al		; enable NMI
 	jmp	$+2
 	in	al,(nmi_mask_reg+1)	; dummy read to keep RTC happy
@@ -1134,6 +1182,10 @@ low_ram_ok:
 	call	far [67h]
 	mov	ax,biosdseg		; DS = BIOS data area
 	mov	ds,ax
+%ifdef AT_386
+	mov	ax,0003h		; colour 80x25: a video BIOS that leaves
+	int	10h			; the screen to the BIOS (SeaVGABIOS)
+%endif ; AT_386
 ; set video bits to 00 - EGA or later (Video adapter with BIOS)		
 ;	and	word [equipment_list],~equip_video
 	jmp	.video_initialized
@@ -1207,6 +1259,9 @@ low_ram_ok:
 	call	print_dec		; print RAM size
 	mov	si,msg_kib
 	call	print
+%ifdef AT_286
+	call	at_post_extra		; extended memory, A20, IRQ13
+%endif ; AT_286
 
 ; FE2010A - Configure chipset according to detected equipment
 %ifdef MACHINE_FE2010A
@@ -1244,7 +1299,7 @@ low_ram_ok:
 int_02:
 	push	ax
 %ifdef AT_NMI
-	mov	al,0Dh & nmi_disa_mask
+	mov	al,rtc_nmi_off
 	out	nmi_mask_reg,al		; disable NMI
 	jmp	$+2
 	in	al,rtc_data_reg		; read the RTC to keep it happy
@@ -1280,7 +1335,7 @@ int_02:
 	jmp	.1
 .ignore:
 %ifdef AT_NMI
-	mov	al,0Dh | nmi_enable
+	mov	al,rtc_nmi_on
 	call	rtc_read		; enable NMI
 %else
 	mov	al,nmi_enable
@@ -1321,7 +1376,11 @@ config_table:
 	dw	.size			; bytes 0 and 1: size of the table
 .bytes:
 	db	MODEL_BYTE		; byte 2: model
+%ifdef SUBMODEL_BYTE
+	db	SUBMODEL_BYTE		; byte 3: submodel
+%else ; SUBMODEL_BYTE
 	db	00h			; byte 3: submodel = 0
+%endif ; SUBMODEL_BYTE
 	db	00h			; byte 4: release = 0
 %ifdef SECOND_PIC
 %ifdef AT_RTC
@@ -1347,7 +1406,12 @@ config_table:
 %endif ; AT_RTC
 %else ; SECOND_PIC
 %ifdef AT_RTC
+%ifdef MACHINE_ORIELXT
+	db	00000000b		; byte 5: feature byte 1 (the clock card
+					; has no interrupt line, so not as an RTC)
+%else ; MACHINE_ORIELXT
 	db	00100000b		; byte 5: feature byte 1
+%endif ; MACHINE_ORIELXT
 ;		|||||||`-- system has dual bus (ISA and MCA)
 ;		||||||`-- bus is Micro Channel instead of ISA
 ;		|||||`-- extended BIOS area allocated (usually on top of RAM)
@@ -1578,6 +1642,16 @@ ipl:
 	mov	word [7Ah],cs
 
 .boot_retry:
+%ifdef BIOS_SETUP
+	call	get_config_a
+	test	al,nvram_boot_c		; boot sequence C:, A:?
+	jz	.floppy_first
+	call	.read_hdd
+	jc	.floppy_first		; C: first, A: when it fails
+    es	cmp	word [7DFEh],0AA55h
+	je	.check_signature	; or has no boot sector
+.floppy_first:
+%endif ; BIOS_SETUP
 	mov	cx,4			; retry booting from floppy 4 times
 
 .fd_read_retry:
@@ -1610,17 +1684,7 @@ ipl:
 
 ; try booting from HDD
 .try_hdd:
-	mov	ah,0Dh			; reset hard disks
-	mov	dl,80h			; drive 80h
-	int	13h
-	jc	.boot_failed
-	mov	ax,0201h		; read one sector
-	mov	dx,0080h		; head 0, drive 80h
-	xor	cx,cx
-	mov	es,cx
-	mov	bx,7C00h		; to 0000:7C00
-	inc	cx			; CX == 0001h; track 0, sector 1
-	int	13h
+	call	.read_hdd
 	jc	.boot_failed
 
 .check_signature:
@@ -1636,6 +1700,22 @@ ipl:
 	mov	ah,00h
 	int	16h
 	jmp	.boot_retry
+
+; read_hdd - the first hard disk's boot sector to 0000:7C00; CF set if it fails
+.read_hdd:
+	mov	ah,0Dh			; reset hard disks
+	mov	dl,80h			; drive 80h
+	int	13h
+	jc	.read_hdd_exit
+	mov	ax,0201h		; read one sector
+	mov	dx,0080h		; head 0, drive 80h
+	xor	cx,cx
+	mov	es,cx
+	mov	bx,7C00h		; to 0000:7C00
+	inc	cx			; CX == 0001h; track 0, sector 1
+	int	13h
+.read_hdd_exit:
+	ret
 
 ;=========================================================================
 ; test_ram - Test installed RAM

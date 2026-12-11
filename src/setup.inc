@@ -31,6 +31,7 @@ default_config_a db	00000000b	; NVRAM BIOS configuration byte A
 ;			|||||`----------; 0 = F0000-F7FFF ROM scan enabled
 ;			||||`-----------; 0 = Memory test enabled
 ;                       |||`------------; 0 = Fast wait states for FE2010A
+;                       ||`-------------; 0 = Boot sequence A:, C:; 1 = C:, A:
 ;			`---------------; reserved
 nvram_trbo_mask equ	03h		; turbo mask
 nvram_ext_scan	equ	04h		; F0000-F7FFF BIOS extension scan bit
@@ -39,6 +40,8 @@ nvram_mem_test	equ	08h		; Memory test bit
 					; (0 - enabled, 1 - disabled)
 nvram_fast_ws	equ	10h		; Less wait states for FE2010A 
 					; (0 - enabled, 1 - disabled)
+nvram_boot_c	equ	20h		; Boot sequence
+					; (0 - A:, C:; 1 - C:, A:)
 %endif ; BIOS_SETUP
 
 ;=========================================================================
@@ -103,6 +106,8 @@ nvram_setup:
 	je	.set_ext_scan
 	cmp	al,'m'
 	je	.set_mem_test
+	cmp	al,'b'
+	je	.set_boot_seq
 	cmp	al,'w'
 	je	.save
 	cmp	al,'q'
@@ -326,6 +331,17 @@ nvram_setup:
 	mov	si,msg_disabled
 
 .print_mem_test:
+	call	print
+	mov	si,msg_crlf
+	call	print
+	mov	si,msg_boot_seq
+	call	print
+	mov	si,msg_boot_ac		; assume A:, C:
+	test	ch,nvram_boot_c
+	jz	.print_boot_seq
+	mov	si,msg_boot_ca
+
+.print_boot_seq:
 	call	print
 	mov	si,msg_crlf
 	call	print
@@ -622,6 +638,37 @@ nvram_setup:
 	mov	si,msg_crlf
 	call	print
 	jmp	.menu_loop
+
+.set_boot_seq:
+	mov	ah,0Eh			; echo
+	mov	bx,0007h
+	int	10h
+	mov	si,msg_crlf
+	call	print
+	mov	si,msg_set_boot
+	call	print
+
+.set_boot_seq_input:
+	mov	ah,00h
+	int	16h
+	cmp	al,0Dh
+	je	.set_mem_test_exit
+	or	al,20h			; convert to lower case
+	cmp	al,'a'
+	je	.set_boot_seq_a
+	cmp	al,'c'
+	jne	.set_boot_seq_input
+	or	ch,nvram_boot_c		; bit set = C:, A:
+	jmp	.set_boot_seq_echo
+
+.set_boot_seq_a:
+	and	ch,~nvram_boot_c	; bit clear = A:, C:
+
+.set_boot_seq_echo:
+	mov	ah,0Eh			; echo
+	mov	bx,0007h
+	int	10h
+	jmp	.set_mem_test_exit
 
 %ifdef MACHINE_FE2010A
 .set_ws:

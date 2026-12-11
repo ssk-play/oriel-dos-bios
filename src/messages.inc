@@ -23,6 +23,13 @@
 ;=========================================================================
 
 msg_copyright	db	0Dh, 0Ah
+%ifdef ORIEL_NAME
+		db	"Oriel DOS ", ORIEL_NAME, " BIOS, Version "
+		db	ORIEL_VERSION, 0Dh, 0Ah
+		db	"Based on 8088 BIOS "
+		db	VERSION
+		db	", Copyright (C) 2010 - 2026 Sergey Kiselev", 0Dh, 0Ah
+%else ; ORIEL_NAME
 %ifdef MACHINE_XI8088
 		db	"Xi 8088"
 %endif ; MACHINE_XI8088
@@ -42,6 +49,7 @@ msg_copyright	db	0Dh, 0Ah
 		db	VERSION
 		db	". "
 		db	"Copyright (C) 2010 - 2026 Sergey Kiselev", 0Dh, 0Ah
+%endif ; ORIEL_NAME
 		db	"Distributed under the terms of "
 		db	"the GNU General Public License", 0Dh, 0Ah
 msg_crlf	db      0Dh, 0Ah, 00h
@@ -67,8 +75,10 @@ msg_ticks	db	"Ticks ", 0F7h, 00h
 msg_cpu		db      'Main Processor:             ', 00h
 msg_fpu		db      'Mathematics Co-processor:   ', 00h
 msg_cpu_8088_78	db      "Intel 8088 '78", 00h
+%ifndef ORIEL_NAME
 msg_cpu_bug	db      'WARNING: This CPU does not disable interrupts '
 		db      'after loading segment registers!', 0Dh, 0Ah, 00h
+%endif ; ORIEL_NAME
 msg_cpu_8088_81	db      "Intel 8088 '81 or later, "
 		db      'or OKI-designed 80C88', 00h
 msg_cpu_harris  db      'Harris-designed 80C88', 00h
@@ -76,7 +86,23 @@ msg_cpu_nec_v20 db      'NEC V20', 00h
 %ifdef MACHINE_HOMEBREW8088
 msg_cpu_nec_v40	db	'NEC V40', 00h
 %endif ; MACHINE_HOMEBREW8088
+%ifdef AT_286
+%ifdef MACHINE_ORIEL486
+msg_fpu_present db      'Built into the 80486', 0Dh, 0Ah, 00h
+%elifdef AT_386
+msg_fpu_present db      'Intel 80387', 0Dh, 0Ah, 00h
+%else ; AT_386
+msg_fpu_present db      'Intel 80287', 0Dh, 0Ah, 00h
+%endif ; AT_386
+%ifdef AT_386
+msg_cpu_386	db	'Intel 80386', 00h
+msg_cpu_486	db	'Intel 80486', 00h
+%endif ; AT_386
+msg_cpu_286	db	'Intel 80286', 00h
+msg_ram_ext	db	'Extended RAM:               ', 00h
+%else ; AT_286
 msg_fpu_present db      'Intel 8087', 0Dh, 0Ah, 00h
+%endif ; AT_286
 %ifdef MACHINE_FE2010A
 msg_chipset	db	'Chipset:                    ', 00h
 msg_fe2010	db	'Faraday FE2010', 0Dh, 0Ah, 00h
@@ -134,6 +160,7 @@ msg_set_help	db	0Dh, 0Ah
 		db	'g - Change second floppy drive type', 0Dh, 0Ah
 		db	'e - Change BIOS extension ROM scan settings', 0Dh, 0Ah
 		db	'm - Change memory test settings', 0Dh, 0Ah
+		db	'b - Change boot sequence', 0Dh, 0Ah
 %ifdef TURBO_MODE
 		db	'c - Set default CPU clock frequency', 0Dh, 0Ah
 %endif ; TURBO_MODE
@@ -184,6 +211,10 @@ msg_set_ext	db	'Scan F0000-F7FFF area for BIOS extension ROMs (y/n): '
 msg_ext_scan	db	'F0000-F7FFF BIOS ext. scan: ', 00h
 msg_set_mem_tst	db	'Enable memory test (y/n): ', 00h
 msg_mem_test	db	'Memory test:                ', 00h
+msg_set_boot	db	'Boot from A: or C: first (a/c): ', 00h
+msg_boot_seq	db	'Boot sequence:              ', 00h
+msg_boot_ac	db	'A:, C:', 00h
+msg_boot_ca	db	'C:, A:', 00h
 %ifdef MACHINE_FE2010A
 msg_set_ws	db	'Fast wait states (y/n, h for help): ', 00h
 msg_ws_help	db	0Dh, 0Ah

@@ -466,7 +466,11 @@ kbc_init:
 
 	call	kbc_data_read		; wait and read input port value
 	test	al,kbc_in_display
+%ifdef AT_286
+	jz	.get_disp_color		; IBM AT: bit 6 clear => CGA display
+%else ; AT_286
 	jnz	.get_disp_color		; input port bit 6 set => CGA display
+%endif ; AT_286
 	or	word [equipment_list],equip_mono
 	jmp	.get_disp_done
 .get_disp_color:
@@ -573,7 +577,12 @@ kbc_init:
 ; Enable keyboard interface; Disable auxiliary interface; Set POST complete
 
 	mov	al,kbc_cmd_wr_ctr	; send "write keyboard controller" cmd
+%ifdef AT_286
+	mov	ah,01000101b		; an AT controller reads bit 5 as
+					; "PC mode", which stops translation
+%else ; AT_286
 	mov	ah,01100101b
+%endif ; AT_286
 ;		   |||||||`-- 1 == enable OBF interrupt for keyboard (IRQ1)
 ;		   ||||||`-- 0 == disable OBF interrupt for aux port (IRQ12)
 ;		   |||||`-- 1 == POST complete

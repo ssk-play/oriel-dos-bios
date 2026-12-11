@@ -32,6 +32,36 @@
 ;%define MACHINE_HOMEBREW8088		; EMM Computers "Homebrew8088" board
 ;%define MACHINE_XT			; IBM PC/XT or highly compatible board
 					; FIXME: not implemented yet
+;%define MACHINE_ORIEL286		; Oriel's 286 (an 86Box AT board)
+;%define MACHINE_ORIELXT		; Oriel's XT (an 86Box XT board)
+;%define MACHINE_ORIEL386		; Oriel's 386 (an 86Box AT board)
+;%define MACHINE_ORIEL486		; Oriel's 486 (an 86Box AT board)
+
+; Oriel DOS's BIOSes: the name on the screen and their own version
+%ifdef MACHINE_ORIELXT
+%define MACHINE_XT			; an IBM PC/XT, as below
+%define AT_RTC				; with an AT-compatible clock card at 70h,
+%define AT_RTC_NVRAM			; its memory keeping the floppy drives' types
+%define ORIEL_NAME	'XT'
+%endif ; MACHINE_ORIELXT
+%ifdef MACHINE_ORIEL386
+%define MACHINE_ORIEL286		; the 286's board, as below,
+%define AT_386				; with an 80386 or 80486 on it
+%define ORIEL_NAME	'386'
+%endif ; MACHINE_ORIEL386
+%ifdef MACHINE_ORIEL486
+%define MACHINE_ORIEL286
+%define AT_386
+%define ORIEL_NAME	'486'
+%endif ; MACHINE_ORIEL486
+%ifdef MACHINE_ORIEL286
+%ifndef ORIEL_NAME
+%define ORIEL_NAME	'286'
+%endif ; ORIEL_NAME
+%endif ; MACHINE_ORIEL286
+%ifdef ORIEL_NAME
+%define ORIEL_VERSION	'1.0'		; Oriel DOS BIOS version
+%endif ; ORIEL_NAME
 
 ; Settings for Xi 8088
 %ifdef MACHINE_XI8088
@@ -51,6 +81,24 @@
 %define EBDA_SIZE	1		; 1KB reserved for EBDA
 					; EBDA is required for PS/2 aux support
 %endif ; MACHINE_XI8088
+
+; Settings for Oriel's 286: an IBM PC/AT compatible board in 86Box
+%ifdef MACHINE_ORIEL286
+%define	START		8000h		; BIOS starts at offset 8000h
+%define MODEL_BYTE	0FCh		; IBM PC/AT
+%define SUBMODEL_BYTE	01h		; PC/AT, 1985
+%define AT_286				; 80286: shutdown codes, INT 15h 86h-88h,
+					; second DMA controller (at286.inc)
+%define AT_RTC				; Has AT-compatible RTC
+%define AT_RTC_NVRAM			; Use AT RTC for BIOS configuration
+%define AT_NMI				; Use port 70h for NMI enable/disable
+%define AT_DELAY			; Use refresh bit of port 61h for delays
+%define SECOND_PIC			; Has two PICs (AT-style)
+%define AT_KEYBOARD			; Has AT-compatible keyboard controller
+%define MIN_RAM_SIZE	32		; At least 32 KiB to boot the system
+%define MAX_RAM_SIZE	640		; Scan this much memory during POST
+%define RAM_TEST_BLOCK	16384		; block size for RAM test
+%endif ; MACHINE_ORIEL286
 
 ; Settings for FE2010A
 %ifdef MACHINE_FE2010A

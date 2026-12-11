@@ -39,6 +39,60 @@ detect_cpu:
 	mov	si,msg_cpu
 	call	print
 
+%ifdef AT_286
+; an 8086/8088 keeps FLAGS bits 12-15 set, an 80286 in real mode clears them
+	pushf
+	xor	ax,ax
+	push	ax
+	popf
+	pushf
+	pop	ax
+	popf
+	and	ax,0F000h
+	cmp	ax,0F000h
+	je	.not_286
+%ifdef AT_386
+; an 80286 in real mode keeps FLAGS bits 12-14 clear, an 80386 sets them
+	pushf
+	mov	ax,7000h
+	push	ax
+	popf
+	pushf
+	pop	ax
+	popf
+	test	ax,7000h
+	jz	.is_286
+	cpu	386
+; an 80486 can change EFLAGS' AC (bit 18), an 80386 cannot
+	push	ecx
+	pushfd
+	pushfd
+	pop	eax
+	mov	ecx,eax
+	xor	eax,40000h
+	push	eax
+	popfd
+	pushfd
+	pop	eax
+	popfd
+	xor	eax,ecx
+	pop	ecx
+	mov	si,msg_cpu_386
+	test	eax,40000h
+	jz	.print_386
+	mov	si,msg_cpu_486		; its cache on since at_reset_check
+.print_386:
+	cpu	8086
+	call	print
+	jmp	.cpu_freq
+.is_286:
+%endif ; AT_386
+	mov	si,msg_cpu_286
+	call	print
+	jmp	.cpu_freq
+.not_286:
+%endif ; AT_286
+
 ; test for NEC V20
 	mov	ax,0101h
 	aad	10h			; NEC V20 ignores the argument
@@ -154,10 +208,12 @@ detect_cpu:
 	mov	si,msg_crlf
 	call	print
 
+%ifndef ORIEL_NAME			; a note for who builds a board: not on Oriel's screen
 	cmp	ax,0001h		; if AX = 0001h - we have INTEL (C) 1978
 	jnz	.exit
 	mov	si,msg_cpu_bug
 	call	print
+%endif ; ORIEL_NAME
 
 
 
@@ -333,7 +389,12 @@ detect_fpu:
 	mov	cx,word [test_word]	; save test_word to CX
 	mov	word [test_word],0000h	; clear space for control word
 	fnstcw	word [test_word]	; store control word
+%ifdef AT_286
+	and	word [test_word],0F3Fh	; 8087: 03FFh after finit; 80287, 80387
+	cmp	word [test_word],033Fh	;   and 80486: 037Fh
+%else ; AT_286
 	cmp	word [test_word],03FFh	; 8087 sets control word to 03FFh
+%endif ; AT_286
 	jne	.no_fpu			;   after finit
 
 .fpu:

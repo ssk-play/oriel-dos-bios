@@ -47,6 +47,10 @@ int_15_flags	equ	int_15_cs+2
 	setloc	0F859h			; INT 15 Entry Point
 int_15:
 	sti
+%ifdef AT_286
+	jmp	int_15_at286		; 86h, 87h, 88h
+int_15_8088:
+%endif ; AT_286
 	cmp	ah,4Fh
 	je	int_15_exit		; continue with int 09h ISR
 	cmp	ah,0C0h

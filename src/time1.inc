@@ -248,6 +248,10 @@ int_1A_fn05:
 ;	CF = 1 - alarm already set
 ;-------------------------------------------------------------------------
 int_1A_fn06:
+%ifdef MACHINE_ORIELXT			; the clock card has no interrupt line:
+	stc				; an alarm would never come
+	jmp	int_1A_exitf
+%endif ; MACHINE_ORIELXT
 %ifdef AT_RTC_AUTODETECT
 	call	rtc_detect		; check that RTC is present
 	jc	int_1A_exitf		; error - no RTC

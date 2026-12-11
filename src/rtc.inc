@@ -311,7 +311,11 @@ rtc_init:
 .nvram_clear_loop:
 	call	rtc_write
 	inc	al
+%ifdef ORIEL_NAME
+	cmp	al,2Dh			; last address is 2Dh, as on an IBM AT
+%else ; ORIEL_NAME
 	cmp	al,20h			; last address is 20h
+%endif ; ORIEL_NAME
 	jbe	.nvram_clear_loop
 
 	mov	al,cmos_floppy		; write default floppy type
@@ -384,7 +388,11 @@ nvram_checksum:
 	add	bl,al			; BX += AL
 	adc	bh,0
 	inc	ah
+%ifdef ORIEL_NAME
+	cmp	ah,2Dh			; last address is 2Dh, as on an IBM AT
+%else ; ORIEL_NAME
 	cmp	ah,20h			; last address is 20h
+%endif ; ORIEL_NAME
 	jbe	.checksum_loop
 	pop	ax
 	ret
